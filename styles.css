@@ -162,3 +162,34 @@ input, textarea, select { font-family: inherit; color: var(--ink); }
 .set-row .v { font-size: 0.82rem; color: var(--ink3); max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .empty { text-align: center; color: var(--ink3); font-size: 0.9rem; padding: 1rem 0 0.4rem; }
 .stamp-prev { width: 8rem; height: 8rem; object-fit: contain; display: block; margin: 0.6rem auto; background: repeating-conic-gradient(#F3F4F6 0% 25%, #fff 0% 50%) 50% / 16px 16px; border-radius: 0.6rem; }
+/* Shared spacing. Keep font preferences and the existing orange palette. */
+:root { --gutter:20px; --inset:20px; }
+.pad { padding-inline:var(--gutter); padding-top:16px; gap:16px }
+.title { margin:4px 0 0; line-height:1.35 }
+.card,.wide-btn,.doc-btn { padding:var(--inset); min-width:0 }
+.grid2 { gap:16px 12px }
+.grid2:has(>.doc-btn) { gap:12px }
+.doc-btn { gap:20px; word-break:keep-all; overflow-wrap:anywhere }
+.doc-btn small,.wide-btn small,.list-row .t2 { margin-top:4px; line-height:1.45 }
+.cta { padding:12px var(--gutter) calc(16px + env(safe-area-inset-bottom)); gap:8px }
+.list-row { padding-block:16px; gap:10px }
+.list-row .main,.kv { overflow-wrap:anywhere; line-height:1.45 }
+.list-row .amt { text-align:right }
+.kv { margin-top:6px; gap:12px; align-items:baseline }
+.sum-line,.total-line { align-items:baseline; flex-wrap:wrap; gap:4px 12px }
+.sum-line { padding-block:6px }
+.sum-line b,.total-line b { margin-left:auto; text-align:right; font-variant-numeric:tabular-nums }
+.label { line-height:1.4 }
+.input { min-width:0; min-height:48px; margin-top:8px }
+.input[readonly] { background:var(--bg); color:var(--ink2) }
+.chips { gap:8px; margin-top:8px }
+.sheet { padding:12px var(--gutter) calc(20px + env(safe-area-inset-bottom)); scroll-padding-block:16px }
+.sheet h2 { margin-bottom:20px; line-height:1.35 }
+.sheet:has([data-a=stmtQty]) > .label { margin-top:20px }
+.sheet .chips:has([data-a=stmtSpec]),.sheet .chips:has([data-a=stmtQty]) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.sheet .chips:has([data-a=stmtQty]) { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.sheet :is([data-a=stmtQty],[data-a=stmtSpec]) { padding-inline:4px; min-height:48px; height:auto; padding-block:10px; white-space:nowrap }
+.sheet [data-a=rowSave] { margin-top:20px !important }
+.sheet .help { margin-top:8px; line-height:1.5 }
+@media(max-width:360px){ :root { --gutter:16px; --inset:16px } .list-row { gap:6px } }
+@media(max-width:340px){ .sheet .chips:has([data-a=stmtQty]) { grid-template-columns:repeat(2,minmax(0,1fr)) } }
