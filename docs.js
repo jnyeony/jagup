@@ -193,7 +193,7 @@ export function drawStatement(d, ctx) {
       const r = rows[i];
       if (!r) continue;
       let x = L;
-      const vals = [[r.md, 'center'], [r.item, 'left'], [r.spec, 'center'], [r.qty, 'center'], [fmt(r.price), 'right'], [fmt(r.amt), 'right'], [fmt(r.tax), 'right']];
+      const vals = [[r.md, 'center'], [r.item, 'left'], [r.spec, 'center'], [r.qtyLabel ?? r.qty, 'center'], [fmt(r.price), 'right'], [fmt(r.amt), 'right'], [fmt(r.tax), 'right']];
       vals.forEach(([v, a], k) => { p.cell(v, x, ry, cols[k][1], rowH, { pt, align: a }); x += cols[k][1]; });
     }
     // 하단
