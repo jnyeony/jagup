@@ -417,7 +417,7 @@ function vStmt(f) {
   ${f.mode === 'direct' ? `<button class="switch-row" data-a="stmtCal"><span>작업 날짜를 달력에도 표시</span>${sw(f.cal)}</button>`
     : `<div class="row" style="margin-top:0.6rem"><input class="input" style="margin:0;min-width:0" type="date" aria-label="시작일" data-k="sf" data-f="U.draft.from" data-live="1" value="${f.from}"><span style="color:var(--ink3)">~</span><input class="input" style="margin:0;min-width:0" type="date" aria-label="종료일" data-k="st" data-f="U.draft.to" data-live="1" value="${f.to}"></div><p class="help">${f.client ? `이 기간 ${esc(f.client)} 확인서 <b>${confCount}장</b>을 가져왔어요` : '거래처를 먼저 골라주세요'}</p>`}</div>
   <div class="card"><div class="between"><b style="font-size:1rem">품목 ${n}줄</b>${layout ? `<span class="pill">${layout}</span>` : ''}</div>
-  ${n ? rows.map((r) => `<div class="list-row"><span style="flex:none;width:2.7rem;font-weight:700;color:var(--ink2);font-variant-numeric:tabular-nums">${esc(r.md)}</span><button class="main" style="border:0;background:none;text-align:left;padding:0" data-a="rowEdit" data-v="${esc(r.id)}"><div class="t1">${esc(r.item)}</div><div class="t2">${esc(r.spec ? r.spec + ' · ' : '')}${r.qty} × ${fmt(r.price)}원</div></button><span class="amt">${fmt(r.amt)}</span><button class="x-btn" aria-label="이 줄 삭제" data-a="rowDel" data-v="${esc(r.id)}">${I.x}</button></div>`).join('') : '<p class="empty">아직 줄이 없어요. 아래에서 추가하세요.</p>'}
+  ${n ? rows.map((r) => `<div class="list-row"><span style="flex:none;width:2.7rem;font-weight:700;color:var(--ink2);font-variant-numeric:tabular-nums">${esc(r.md)}</span><button class="main" style="border:0;background:none;text-align:left;padding:0" data-a="rowEdit" data-v="${esc(r.id)}"><div class="t1">${esc(r.item)}</div><div class="t2">${esc(r.spec ? r.spec + ' · ' : '')}${r.qtyLabel ? esc(r.qtyLabel) + ' ·' : r.qty + ' ×'} ${fmt(r.price)}원</div></button><span class="amt">${fmt(r.amt)}</span><button class="x-btn" aria-label="이 줄 삭제" data-a="rowDel" data-v="${esc(r.id)}">${I.x}</button></div>`).join('') : '<p class="empty">아직 줄이 없어요. 아래에서 추가하세요.</p>'}
   <button class="btn dash" style="margin-top:0.4rem" data-a="rowAdd">${I.plus}줄 추가</button></div>
   <div class="card"><div class="sum-line"><span>공급가액</span><b>${fmt(supply)}원</b></div><div class="sum-line"><span>세액 (10%)</span><b>${fmt(tax)}원</b></div>
   <div class="total-line"><span>합계금액</span><b>${fmt(total)}원</b></div><div class="hangul">일금 ${hangul(total)}원정</div>
@@ -519,7 +519,7 @@ function vSheet() {
   if (sh.kind === 'row') {
     const r = sh.row, amt = Math.round((parseFloat(r.qty) || 0) * toNum(r.price));
     return `<button class="backdrop" aria-label="닫기" data-a="closeSheet"></button><div class="sheet"><div class="grab"></div><h2>${sh.editId ? '줄 고치기' : '줄 추가'}</h2>
-    <div class="grid2">${field('월일', 'U.sheet.row.md', r.md, { ph: '12/18' })}${field('규격', 'U.sheet.row.spec', r.spec)}${field('품목', 'U.sheet.row.item', r.item, { span: 1 })}${field('수량', 'U.sheet.row.qty', r.qty, { live: 1, mode: 'decimal' })}${field('단가(원)', 'U.sheet.row.price', r.price, { live: 1, money: 1, cls: 'num' })}</div>
+    ${r.qtyChoice ? statementFields(r) : `<div class="grid2">${field('월일', 'U.sheet.row.md', r.md, { ph: '12/18' })}${field('규격', 'U.sheet.row.spec', r.spec)}${field('품목', 'U.sheet.row.item', r.item, { span: 1 })}${field('수량', 'U.sheet.row.qty', r.qty, { live: 1, mode: 'decimal' })}${field('단가(원)', 'U.sheet.row.price', r.price, { live: 1, money: 1, cls: 'num' })}</div>`}
     <div class="sum-line" style="background:#F7F8F9;border-radius:0.7rem;padding:0.7rem 0.8rem;margin-top:0.8rem"><span>공급가액 · 세액</span><b>${fmt(amt)}원 · ${fmt(Math.floor(amt * 0.1))}원</b></div>
     <button class="btn pri" style="margin-top:0.8rem" data-a="rowSave">${sh.editId ? '고치기' : '추가하기'}</button></div>`;
   }
@@ -657,7 +657,18 @@ function applyClient(kind, f, name) {
 }
 
 /* ============ 동작 ============ */
+function statementFields(r) {
+  const choices = (values, selected, action) => '<div class="chips">' + values.map(v => chip(v, selected === v, action, 'data-v="' + v + '" aria-pressed="' + (selected === v) + '" style="min-height:44px"')).join('') + '</div>';
+  return `<div class="grid2">${field('월일','U.sheet.row.md',r.md,{ph:'12/18'})}<label class="label">품목<input class="input" readonly value="BH02"></label></div>
+    <div class="label">규격</div>${choices(['06','03'],r.spec,'stmtSpec')}
+    <div class="label">수량</div>${choices(['일대','오전','기본','0.5','야간(OT)','직접입력'],r.qtyChoice,'stmtQty')}
+    ${r.qtyChoice === '직접입력' ? field('수량 직접입력','U.sheet.row.customQty',r.customQty || '') : ''}
+    ${field('단가(원)','U.sheet.row.price',r.price,{live:1,money:1,cls:'num'})}
+    <p class="help">수량은 서류에만 표시돼요. 단가에 실제 청구할 금액을 입력해 주세요.</p>`;
+}
 const A = {
+  stmtSpec(d) { U.sheet.row.spec = d.v; render(); },
+  stmtQty(d) { U.sheet.row.qtyChoice = d.v; render(); },
   back: goBack,
   startGuest() { S.started = true; save(); set({ screen: S.setupDone ? 'tabs' : 'setup' }); },
   async startGoogle() {
@@ -700,18 +711,27 @@ const A = {
   rowAdd() {
     if (U.kind === 'tax' && U.draft.rows.length >= 4) return toast('세금계산서는 품목이 4줄까지예요. 명세표에서 가져오면 1줄로 묶여요');
     const e = S.equips[0] || {};
-    const row = U.kind === 'tax' ? { md: md(U.draft.date), item: '장비 임대료', spec: '', qty: '1', price: '' } : { md: md(today()), item: `${e.name || '장비'} 임대`, spec: e.spec || '', qty: '1', price: e.price ? fmt(e.price) : '' };
+    const row = U.kind === 'tax' ? { md: md(U.draft.date), item: '장비 임대료', spec: '', qty: '1', price: '' } : { md: md(today()), item: 'BH02', spec: '06', qty: '1', qtyChoice: '일대', customQty: '', price: e.price ? fmt(e.price) : '' };
     push({ sheet: { kind: 'row', row } });
   },
   rowEdit(d) {
     const r = U.draft.rows.find((x) => x.id === d.v);
     if (!r) return toast('가져온 줄은 확인서에서 고쳐주세요. 필요 없으면 지울 수 있어요');
-    push({ sheet: { kind: 'row', editId: r.id, row: { md: r.md, item: r.item, spec: r.spec, qty: String(r.qty), price: fmt(r.price) } } });
+    push({ sheet: { kind: 'row', editId: r.id, row: { md: r.md, item: r.item, spec: r.spec, qty: String(r.qty), qtyChoice: r.qtyChoice || '', customQty: r.qtyChoice === '직접입력' ? r.qtyLabel : '', price: fmt(r.price) } } });
   },
   rowSave() {
     const r = U.sheet.row, qty = parseFloat(r.qty) || 0, price = toNum(r.price);
     if (!String(r.item).trim() || !qty || !price) return toast('품목, 수량, 단가를 확인해 주세요');
     const nr = { id: U.sheet.editId || 'm' + uid(), md: r.md, item: String(r.item).trim(), spec: r.spec, qty, price };
+    // Printed quantities are labels. Keep the multiplier at one for new statement rows.
+    // Historical numeric rows and tax invoices retain their original calculation.
+    if (r.qtyChoice) {
+      nr.item = 'BH02';
+      nr.qty = 1;
+      nr.qtyChoice = r.qtyChoice;
+      nr.qtyLabel = r.qtyChoice === '직접입력' ? String(r.customQty || '').trim() : r.qtyChoice;
+      if (!nr.qtyLabel) return toast('수량을 입력해 주세요');
+    }
     if (U.sheet.editId) U.draft.rows = U.draft.rows.map((x) => (x.id === nr.id ? nr : x)); else U.draft.rows.push(nr);
     goBack();
   },
