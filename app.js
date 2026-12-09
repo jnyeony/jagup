@@ -478,7 +478,7 @@ function vPreview() {
   const badges = doc ? `${doc.unpaid ? '<span class="badge b-unpaid">미입금</span>' : ''}${doc.edited ? '<span class="badge b-edit">수정함</span>' : ''}` : '';
   return `<div class="screen pv">${hdr(doc ? (doc.type === '확인서' ? '임대사용 확인서' : doc.type) : '미리보기', doc ? `${doc.client} · ${dayLabel(doc.date)}` : pv.label || '', `<span class="row" style="margin-right:0.5rem;gap:0.25rem">${badges}</span>`)}
   <div class="scroll"><div class="pad">${doc && doc.versions && doc.versions.length ? `<div class="seg" style="margin:0"><button class="${pv.ver == null ? 'on' : ''}" data-a="ver" data-v="">지금 내용</button><button class="${pv.ver != null ? 'on' : ''}" data-a="ver" data-v="${doc.versions.length - 1}">수정 전</button></div>` : ''}
-  ${pv.editing?'<div class="card">좌우로 밀어 주황색 칸을 눌러 주세요.<p class="help">공급가액과 세액은 단가를 고치면 다시 계산돼요.</p></div>':''}<div class="pv-pages" id="pv-pages" style="${pv.editing?'overflow-x:auto;flex:none;min-width:0':''}"><div class="pv-loading">서류를 그리는 중…</div></div></div></div>${actions}</div>`;
+  ${pv.editing?'<div class="card">주황색 칸에 직접 입력하세요.<p class="help">좌우로 밀어 다른 칸을 볼 수 있어요. 금액은 자동 계산되며 공급자 수정은 이 서류에만 적용돼요.</p></div>':''}<div class="pv-pages" id="pv-pages" style="${pv.editing?'overflow-x:auto;flex:none;min-width:0':''}"><div class="pv-loading">서류를 그리는 중…</div></div></div></div>${actions}</div>`;
 }
 
 /* ---- 서류 내역 ---- */
@@ -516,13 +516,6 @@ function vHistory() {
 /* ---- 시트 ---- */
 function vSheet() {
   const sh = U.sheet;
-  if (sh.kind === 'previewField') {
-    const labels={date:'작성일',client:'거래처',prev:'전잔액',paid:'입금',receiver:'인수자',reg:'등록번호',name:'상호',owner:'성명',addr:'사업장 주소',biz:'업태',item:'종목'};
-    return `<button class="backdrop" data-a="closeSheet" aria-label="취소"></button><div class="sheet"><h2>내용 수정</h2>
-      ${sh.key==='supplier'?'<p>이 명세표에만 적용돼요.</p>':''}
-      ${Object.keys(sh.values).map(k=>field(labels[k],'U.sheet.values.'+k,sh.values[k],{type:k==='date'?'date':'text',money:['prev','paid'].includes(k)})).join('')}
-      <div class="row" style="margin-top:20px"><button class="btn line" data-a="closeSheet">취소</button><button class="btn pri" data-a="inlineSave">적용하기</button></div></div>`;
-  }
   if (sh.kind === 'row') {
     const r = sh.row, amt = Math.round((parseFloat(r.qty) || 0) * toNum(r.price));
     return `<button class="backdrop" aria-label="닫기" data-a="closeSheet"></button><div class="sheet"><div class="grab"></div><h2>${sh.editId ? '줄 고치기' : '줄 추가'}</h2>
@@ -541,16 +534,7 @@ function vSheet() {
 function after() {
   document.documentElement.className = 'fs-' + (S.prefs.font || 'large');
   if (U.screen === 'sign') setupSigPad();
-  if (U.screen === 'preview') {
-    drawPreview();
-    if (U.sheet?.inline && U.sheet.column) {
-      const col=U.sheet.column;
-      const selector=U.sheet.row.qtyChoice && ['spec','qty'].includes(col)
-        ? '[data-a="'+(col==='spec'?'stmtSpec':'stmtQty')+'"][aria-pressed="true"]'
-        : '[data-f="U.sheet.row.'+col+'"]';
-      document.querySelector(selector)?.focus(); delete U.sheet.column;
-    }
-  }
+  if (U.screen === 'preview') drawPreview();
   const th = root.querySelector('[data-sigthumb]');
   if (th && U.draft) drawStrokes(th, U.draft.sig, 3);
 }
@@ -621,17 +605,80 @@ let drawToken = 0;
 async function drawPreview() {
   const box = document.getElementById('pv-pages');
   if (!box) return;
-  const scroll=box.closest('.scroll');
-  const top=U.pv.returnTop;
   const token = ++drawToken;
   const ctx = await ctxFor();
   if (token !== drawToken) return;
   const items = pvItems();
-  const imgs = [];
-  items.forEach((it) => drawDoc(it.type, it.data, ctx).forEach((p) => imgs.push(p)));
-  const b2 = document.getElementById('pv-pages');
-  if (b2 && token === drawToken) b2.innerHTML = imgs.map((p,i)=>`<div style="position:relative;min-width:${U.pv.editing?'640px':'0'};aspect-ratio:${p.c.width}/${p.c.height};margin-bottom:16px"><img style="margin:0" src="${p.c.toDataURL('image/jpeg',0.85)}" alt="서류 ${i+1}쪽">${U.pv.editing ? (p.targets||[]).map(([key,label,x,y,w,h,index,column])=>`<button aria-label="${label}" data-a="inlineOpen" data-v="${key}" data-column="${column||''}" data-index="${index??''}" style="position:absolute;left:${x/2.1}%;top:${y/2.97}%;width:${w/2.1}%;height:${h/2.97}%;padding:0;border:1px solid var(--pri);background:rgba(255,145,0,.13)"></button>`).join(''):''}</div>`).join('') + (imgs.length > 1 ? `<p class="help" style="text-align:center">총 ${imgs.length}장</p>` : '');
-  if(scroll && top!=null && !U.sheet && token===drawToken){scroll.scrollTop=top;box.scrollLeft=U.pv.returnLeft||0;delete U.pv.returnTop;}
+  if(U.pv.editing){
+    mountEditor(box,ctx);
+    return;
+  }
+  const pages=items.flatMap(it=>drawDoc(it.type,it.data,ctx));
+  box.innerHTML=pages.map((p,i)=>`<img src="${p.c.toDataURL('image/jpeg',0.85)}" alt="서류 ${i+1}쪽">`).join('')
+    +(pages.length>1?`<p class="help">총 ${pages.length}장</p>`:'');
+}
+
+function validPreview(){
+  const inputs=[...document.querySelectorAll('#pv-pages input')];
+  const invalid=inputs.find(el=>!el.checkValidity() || (el.required && !el.value.trim()));
+  if(invalid){ invalid.focus(); invalid.reportValidity(); return false; }
+  return inputs.length>0;
+}
+
+function mountEditor(box,ctx){
+  const pv=U.pv, f=U.draft;
+  const pages=()=>drawDoc('거래명세표',pv.items[0].data,ctx);
+  box.replaceChildren();
+  let timer;
+  function repaint(){
+    if(!box.isConnected || U.pv!==pv) return;
+    const canvases=box.querySelectorAll('canvas');
+    pages().forEach((p,i)=>canvases[i].getContext('2d').drawImage(p.c,0,0));
+  }
+  for(const page of pages()){
+    const paper=document.createElement('div');
+    paper.style.cssText='position:relative;width:840px;margin:0 auto 16px;background:white';
+    page.c.style.cssText='display:block;width:100%;height:auto';
+    paper.append(page.c);
+    box.append(paper);
+    for(const [key,label,x,y,w,h,index,col] of page.targets){
+      const supplier=['reg','name','owner','addr','biz','business'].includes(key);
+      const fieldName=key==='business'?'item':col||key;
+      const data=pv.items[0].data;
+      const src=supplier?(f.previewSupplier||S.supplier):col?data.rows[index]:data;
+      const money=['price','prev','paid'].includes(fieldName);
+      const input=document.createElement('input');
+      input.setAttribute('aria-label',label);
+      input.dataset.cell=label;
+      input.type=key==='date'?'date':'text';
+      input.required=['client','date','item','qtyLabel','price'].includes(fieldName) && !supplier;
+      if(money){input.inputMode='numeric';input.pattern='[0-9,]*';}
+      input.value=money?fmt(src[fieldName]||0):src[fieldName]??(col==='qtyLabel'?src.qty:'');
+      input.style.cssText=`position:absolute;box-sizing:border-box;left:${x/2.1}%;top:${y/2.97}%;width:${w/2.1}%;height:${h/2.97}%;background:#fff9f2;color:var(--ink);border:1px solid var(--pri);border-radius:0;padding:0 3px;font-size:16px;text-align:${money?'right':'center'};outline-color:var(--pri)`;
+      input.addEventListener('input',()=>{
+        const raw=input.value.trim(), value=money?toNum(raw):raw;
+        input.setCustomValidity(input.required && !value?'값을 입력해 주세요':'');
+        if(supplier){
+          f.previewSupplier={...(f.previewSupplier||S.supplier),[fieldName]:value};
+        }else{
+          if(f.mode==='import' && (col || key==='client')) detachStatement();
+          if(col){
+            const row=f.rows[index];
+            row[col]=value;
+            if(col==='qtyLabel' && row.qtyChoice) row.qtyChoice='직접입력';
+          }else f[key]=money?fmt(value):value;
+        }
+        for(const other of box.querySelectorAll('input')) {
+          if(other!==input && other.dataset.cell===label) other.value=input.value;
+        }
+        refreshStatement();
+        clearTimeout(timer);
+        timer=setTimeout(repaint,180);
+      });
+      input.addEventListener('blur',()=>{if(money && input.validity.valid) input.value=fmt(toNum(input.value));});
+      paper.append(input);
+    }
+  }
 }
 function fileName(d) {
   const t = d.type === '확인서' ? '임대사용확인서' : d.type;
@@ -678,7 +725,7 @@ function applyClient(kind, f, name) {
 /* ============ 동작 ============ */
 function statementFields(r) {
   const choices = (values, selected, action) => '<div class="chips">' + values.map(v => chip(v, selected === v, action, 'data-v="' + v + '" aria-pressed="' + (selected === v) + '" style="min-height:44px"')).join('') + '</div>';
-  return `<div class="grid2">${field('월일','U.sheet.row.md',r.md,{ph:'12/18'})}<label class="label">품목<input class="input" readonly value="BH02"></label></div>
+  return `<div class="grid2">${field('월일','U.sheet.row.md',r.md,{ph:'12/18'})}<label class="label">품목<input class="input" readonly value="${esc(r.item)}"></label></div>
     <div class="label">규격</div>${choices(['06','03'],r.spec,'stmtSpec')}
     <div class="label">수량</div>${choices(['일대','오전','기본','0.5','야간(OT)','직접입력'],r.qtyChoice,'stmtQty')}
     ${r.qtyChoice === '직접입력' ? field('수량 직접입력','U.sheet.row.customQty',r.customQty || '') : ''}
@@ -695,28 +742,10 @@ function refreshStatement() {
   U.pv.items = buildDocs('stmt',U.draft).map(({type,data})=>({type,data}));
 }
 const A = {
-  inlineToggle(){ U.pv.editing=!U.pv.editing; render(); },
-  inlineOpen(d){
-    U.pv.returnLeft=document.getElementById("pv-pages").scrollLeft;
-    U.pv.returnTop=document.querySelector(".pv .scroll").scrollTop;
-    const f=U.draft,key=d.v;
-    if(key==='row'){
-      const r=U.pv.items[0].data.rows[Number(d.index)];
-      push({sheet:{kind:'row',editId:r.id,inline:true,column:d.column,row:{...r,qty:String(r.qty),price:fmt(r.price),customQty:r.qtyChoice==='직접입력'?r.qtyLabel:''}}});
-      return;
-    }
-    const values=key==='supplier'?{...(f.previewSupplier||S.supplier)}:{[key]:f[key]||''};
-    push({sheet:{kind:'previewField',key,values}});
-  },
-  inlineSave(){
-    const {key,values}=U.sheet;
-    if(['date','client'].includes(key)&&!String(values[key]).trim())return toast('내용을 입력해 주세요');
-    if(key==='supplier') U.draft.previewSupplier=values;
-    else {
-      if(key==='client' && U.draft.mode==='import') detachStatement();
-      U.draft[key]=String(values[key]).trim();
-    }
-    refreshStatement(); goBack();
+  inlineToggle(){
+    if(U.pv.editing && !validPreview()) return;
+    U.pv.editing=!U.pv.editing;
+    render();
   },
   stmtSpec(d) { U.sheet.row.spec = d.v; render(); },
   stmtQty(d) { U.sheet.row.qtyChoice = d.v; render(); },
@@ -777,15 +806,13 @@ const A = {
     // Printed quantities are labels. Keep the multiplier at one for new statement rows.
     // Historical numeric rows and tax invoices retain their original calculation.
     if (r.qtyChoice) {
-      nr.item = 'BH02';
+      nr.item = r.item || 'BH02';
       nr.qty = 1;
       nr.qtyChoice = r.qtyChoice;
       nr.qtyLabel = r.qtyChoice === '직접입력' ? String(r.customQty || '').trim() : r.qtyChoice;
       if (!nr.qtyLabel) return toast('수량을 입력해 주세요');
     }
-    if(U.sheet.inline && U.draft.mode==="import") detachStatement();
     if (U.sheet.editId) U.draft.rows = U.draft.rows.map((x) => (x.id === nr.id ? nr : x)); else U.draft.rows.push(nr);
-    if(U.sheet.inline) refreshStatement();
     goBack();
   },
   rowDel(d) {
@@ -821,6 +848,7 @@ const A = {
     push({ screen: 'preview', pv: { items: list.map((x) => ({ type: x.type, data: x.data })), label: `A4 ${list.length > 1 ? list.length + '장' : ''}`.trim() } });
   },
   async export() {
+    if(U.pv?.editing && !validPreview()) return;
     const k = U.kind, f = U.draft;
     // 번호 매기기
     if (!U.editId) {

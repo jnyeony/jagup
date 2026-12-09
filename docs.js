@@ -198,26 +198,31 @@ export function drawStatement(d, ctx) {
     }
     // Preview controls use the same millimetre coordinates as the printed form.
     p.targets = [
-      ['date','작성일',15,30,70,12],['client','거래처',15,42,70,20],
-      ['supplier','공급자 정보',85,30,110,46],
-      ...rows.flatMap((r,i)=>cols.map(([label,width],k)=>[
-        'row',(pi*per+i+1)+'행 '+label+' 수정',
+      ['date','작성일',15,30,70,12],['client','거래처',15,42,56,20],
+      ['reg','등록번호',112,30,83,11.5],['name','상호',112,41.5,35.5,11.5],
+      ['owner','성명',159.5,41.5,27.5,11.5],['addr','주소',112,53,83,11.5],
+      ['biz','업태',112,64.5,35.5,11.5],['business','종목',159.5,64.5,35.5,11.5],
+      ...rows.flatMap((r,i)=>cols.slice(0,5).map(([label,width],k)=>[
+        'row',(pi*per+i+1)+'행 '+label,
         L+cols.slice(0,k).reduce((sum,c)=>sum+c[1],0),y+headH+i*rowH,
-        width,rowH,pi*per+i,['md','item','spec','qty','price','price','price'][k]
+        width,rowH,pi*per+i,['md','item','spec','qtyLabel','price'][k]
       ]))
     ];
-    if (isLast) p.targets.push(['prev','전잔액',15,260,90,11],['paid','입금',15,271,60,11],['receiver','인수자',135,271,60,11]);
     y = footTop;
     if (isLast) {
+      p.targets.push(['prev','전잔액',39,260,66,11],['paid','입금',39,271,36,11],['receiver','인수자',159,271,28,11]);
+      // Continue the five blank columns. Only the two money columns contain totals.
       p.rect(L,y,W,11,0.4);
-      for (const [offset,label,value] of [[0,'총 공급가액',d.supply],[90,'세액 합계',d.tax]]) {
-        const x=L+offset;
-        if (offset) p.line(x,y,x,y+11,0.25);
-        p.line(x+24,y,x+24,y+11,0.2);
-        p.cell(label,x,y,24,11,{pt:10,bold:true,align:'center'});
-        p.cell(fmt(value),x+24,y,66,11,{pt:11,bold:true,align:'right'});
-      }
-      y += 11;
+      let x=L;
+      cols.forEach(([,width],k)=>{
+        if(k) p.line(x,y,x,y+11,0.2);
+        if(k>=5){
+          p.cell(k===5?'총 공급가액':'세액 합계',x,y,width,5,{pt:8.5,align:'center'});
+          p.cell(fmt(k===5?d.supply:d.tax),x,y+5,width,6,{pt:10,bold:true,align:'right'});
+        }
+        x+=width;
+      });
+      y+=11;
     }
     p.rect(L, y, W, 22, 0.4);
     p.line(L, y + 11, L + W, y + 11, 0.25);
