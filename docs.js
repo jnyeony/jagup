@@ -163,7 +163,7 @@ export function drawStatement(d, ctx) {
     p.cell(d.client || '', L, y + 12, lw - 14, 20, { pt: 14, bold: true, align: 'right' });
     p.cell('귀하', L + lw - 14, y + 12, 14, 20, { pt: 11, bold: true, align: 'center' });
     p.cell('아래와 같이 계산합니다.', L, y + 32, lw, 14, { pt: 10, align: 'center' });
-    partyBlock(p, L + lw, y, W - lw, infoH / 4, '공급자', ctx.supplier, { stamp: ctx.stamp, kw: 18 });
+    partyBlock(p, L + lw, y, W - lw, infoH / 4, '공급자', d.previewSupplier || ctx.supplier, { stamp: ctx.stamp, kw: 18 });
     y += infoH;
     // 합계금액
     const isLast = pi === chunks.length - 1;
@@ -174,7 +174,7 @@ export function drawStatement(d, ctx) {
     y += 13;
     // 표
     const cols = [['월일', 14], ['품목', 46], ['규격', 18], ['수량', 14], ['단가', 26], ['공급가액', 34], ['세액', 28]];
-    const footTop = 297 - 15 - 22;
+    const footTop = 297 - 15 - 22 - (isLast ? 11 : 0);
     const headH = 9;
     p.rect(L, y, W, footTop - y, 0.4);
     p.fill(L + 0.2, y + 0.2, W - 0.4, headH - 0.2, '#f3f3f3');
@@ -196,8 +196,29 @@ export function drawStatement(d, ctx) {
       const vals = [[r.md, 'center'], [r.item, 'left'], [r.spec, 'center'], [r.qtyLabel ?? r.qty, 'center'], [fmt(r.price), 'right'], [fmt(r.amt), 'right'], [fmt(r.tax), 'right']];
       vals.forEach(([v, a], k) => { p.cell(v, x, ry, cols[k][1], rowH, { pt, align: a }); x += cols[k][1]; });
     }
-    // 하단
+    // Preview controls use the same millimetre coordinates as the printed form.
+    p.targets = [
+      ['date','작성일',15,30,70,12],['client','거래처',15,42,70,20],
+      ['supplier','공급자 정보',85,30,110,46],
+      ...rows.flatMap((r,i)=>cols.map(([label,width],k)=>[
+        'row',(pi*per+i+1)+'행 '+label+' 수정',
+        L+cols.slice(0,k).reduce((sum,c)=>sum+c[1],0),y+headH+i*rowH,
+        width,rowH,pi*per+i,['md','item','spec','qty','price','price','price'][k]
+      ]))
+    ];
+    if (isLast) p.targets.push(['prev','전잔액',15,260,90,11],['paid','입금',15,271,60,11],['receiver','인수자',135,271,60,11]);
     y = footTop;
+    if (isLast) {
+      p.rect(L,y,W,11,0.4);
+      for (const [offset,label,value] of [[0,'총 공급가액',d.supply],[90,'세액 합계',d.tax]]) {
+        const x=L+offset;
+        if (offset) p.line(x,y,x,y+11,0.25);
+        p.line(x+24,y,x+24,y+11,0.2);
+        p.cell(label,x,y,24,11,{pt:10,bold:true,align:'center'});
+        p.cell(fmt(value),x+24,y,66,11,{pt:11,bold:true,align:'right'});
+      }
+      y += 11;
+    }
     p.rect(L, y, W, 22, 0.4);
     p.line(L, y + 11, L + W, y + 11, 0.25);
     const k1 = 24, half = W / 2;

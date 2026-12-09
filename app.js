@@ -473,12 +473,12 @@ function vPreview() {
     actions = `<div class="cta" style="flex-wrap:wrap;background:#E9EBEE"><button class="btn pri" style="flex:1 1 100%" data-a="reshare">${I.share}PDF 다시 보내기</button>
     <button class="btn line" style="flex:1" data-a="editDoc">수정하기</button>${doc.type === '거래명세표' ? `<button class="btn line" style="flex:1" data-a="togglePaid">${doc.unpaid ? '입금 완료로' : '미입금으로'}</button>` : ''}<button class="btn line" style="flex:none;width:3.3rem;color:#B3261E" aria-label="삭제" data-a="askDelete">${I.x}</button></div>`;
   } else {
-    actions = `<div class="cta" style="background:#E9EBEE"><button class="btn pri" data-a="export">${I.share}PDF 저장하고 보내기</button></div>`;
+    actions = `<div class="cta" style="background:#E9EBEE">${U.kind==='stmt' ? `<button class="btn line" style="width:auto;flex:none;padding:0 12px;font-size:.9rem" data-a="inlineToggle">${pv.editing?'수정 완료':'수정하기'}</button>` : ''}<button class="btn pri" style="flex:1;min-width:0;height:auto;min-height:52px;padding:8px;white-space:normal" data-a="export">${I.share}PDF 저장하고 보내기</button></div>`;
   }
   const badges = doc ? `${doc.unpaid ? '<span class="badge b-unpaid">미입금</span>' : ''}${doc.edited ? '<span class="badge b-edit">수정함</span>' : ''}` : '';
   return `<div class="screen pv">${hdr(doc ? (doc.type === '확인서' ? '임대사용 확인서' : doc.type) : '미리보기', doc ? `${doc.client} · ${dayLabel(doc.date)}` : pv.label || '', `<span class="row" style="margin-right:0.5rem;gap:0.25rem">${badges}</span>`)}
   <div class="scroll"><div class="pad">${doc && doc.versions && doc.versions.length ? `<div class="seg" style="margin:0"><button class="${pv.ver == null ? 'on' : ''}" data-a="ver" data-v="">지금 내용</button><button class="${pv.ver != null ? 'on' : ''}" data-a="ver" data-v="${doc.versions.length - 1}">수정 전</button></div>` : ''}
-  <div class="pv-pages" id="pv-pages"><div class="pv-loading">서류를 그리는 중…</div></div></div></div>${actions}</div>`;
+  ${pv.editing?'<div class="card">좌우로 밀어 주황색 칸을 눌러 주세요.<p class="help">공급가액과 세액은 단가를 고치면 다시 계산돼요.</p></div>':''}<div class="pv-pages" id="pv-pages" style="${pv.editing?'overflow-x:auto;flex:none;min-width:0':''}"><div class="pv-loading">서류를 그리는 중…</div></div></div></div>${actions}</div>`;
 }
 
 /* ---- 서류 내역 ---- */
@@ -516,6 +516,13 @@ function vHistory() {
 /* ---- 시트 ---- */
 function vSheet() {
   const sh = U.sheet;
+  if (sh.kind === 'previewField') {
+    const labels={date:'작성일',client:'거래처',prev:'전잔액',paid:'입금',receiver:'인수자',reg:'등록번호',name:'상호',owner:'성명',addr:'사업장 주소',biz:'업태',item:'종목'};
+    return `<button class="backdrop" data-a="closeSheet" aria-label="취소"></button><div class="sheet"><h2>내용 수정</h2>
+      ${sh.key==='supplier'?'<p>이 명세표에만 적용돼요.</p>':''}
+      ${Object.keys(sh.values).map(k=>field(labels[k],'U.sheet.values.'+k,sh.values[k],{type:k==='date'?'date':'text',money:['prev','paid'].includes(k)})).join('')}
+      <div class="row" style="margin-top:20px"><button class="btn line" data-a="closeSheet">취소</button><button class="btn pri" data-a="inlineSave">적용하기</button></div></div>`;
+  }
   if (sh.kind === 'row') {
     const r = sh.row, amt = Math.round((parseFloat(r.qty) || 0) * toNum(r.price));
     return `<button class="backdrop" aria-label="닫기" data-a="closeSheet"></button><div class="sheet"><div class="grab"></div><h2>${sh.editId ? '줄 고치기' : '줄 추가'}</h2>
@@ -534,7 +541,16 @@ function vSheet() {
 function after() {
   document.documentElement.className = 'fs-' + (S.prefs.font || 'large');
   if (U.screen === 'sign') setupSigPad();
-  if (U.screen === 'preview') drawPreview();
+  if (U.screen === 'preview') {
+    drawPreview();
+    if (U.sheet?.inline && U.sheet.column) {
+      const col=U.sheet.column;
+      const selector=U.sheet.row.qtyChoice && ['spec','qty'].includes(col)
+        ? '[data-a="'+(col==='spec'?'stmtSpec':'stmtQty')+'"][aria-pressed="true"]'
+        : '[data-f="U.sheet.row.'+col+'"]';
+      document.querySelector(selector)?.focus(); delete U.sheet.column;
+    }
+  }
   const th = root.querySelector('[data-sigthumb]');
   if (th && U.draft) drawStrokes(th, U.draft.sig, 3);
 }
@@ -572,7 +588,7 @@ function buildDocs(kind, f) {
     const rows = stmtRows(f);
     const supply = rows.reduce((a, r) => a + r.amt, 0), tax = rows.reduce((a, r) => a + r.tax, 0);
     return [{ type: '거래명세표', date: f.date, client: f.client, amount: supply + tax, supply, form: Object.assign({}, f, { rowsSnap: rows }),
-      data: { date: f.date, client: f.client, rows, supply, tax, total: supply + tax, prev: toNum(f.prev), paid: toNum(f.paid), receiver: f.receiver, book: f.book, no: f.no } }];
+      data: { previewSupplier: f.previewSupplier || null, date: f.date, client: f.client, rows, supply, tax, total: supply + tax, prev: toNum(f.prev), paid: toNum(f.paid), receiver: f.receiver, book: f.book, no: f.no } }];
   }
   if (kind === 'tax') {
     const rows = f.rows.map(withTax);
@@ -605,14 +621,17 @@ let drawToken = 0;
 async function drawPreview() {
   const box = document.getElementById('pv-pages');
   if (!box) return;
+  const scroll=box.closest('.scroll');
+  const top=U.pv.returnTop;
   const token = ++drawToken;
   const ctx = await ctxFor();
   if (token !== drawToken) return;
   const items = pvItems();
   const imgs = [];
-  items.forEach((it) => drawDoc(it.type, it.data, ctx).forEach((p) => imgs.push(p.c.toDataURL('image/jpeg', 0.85))));
+  items.forEach((it) => drawDoc(it.type, it.data, ctx).forEach((p) => imgs.push(p)));
   const b2 = document.getElementById('pv-pages');
-  if (b2 && token === drawToken) b2.innerHTML = imgs.map((s, i) => `<img src="${s}" alt="서류 ${i + 1}쪽">`).join('') + (imgs.length > 1 ? `<p class="help" style="text-align:center">총 ${imgs.length}장</p>` : '');
+  if (b2 && token === drawToken) b2.innerHTML = imgs.map((p,i)=>`<div style="position:relative;min-width:${U.pv.editing?'640px':'0'};aspect-ratio:${p.c.width}/${p.c.height};margin-bottom:16px"><img style="margin:0" src="${p.c.toDataURL('image/jpeg',0.85)}" alt="서류 ${i+1}쪽">${U.pv.editing ? (p.targets||[]).map(([key,label,x,y,w,h,index,column])=>`<button aria-label="${label}" data-a="inlineOpen" data-v="${key}" data-column="${column||''}" data-index="${index??''}" style="position:absolute;left:${x/2.1}%;top:${y/2.97}%;width:${w/2.1}%;height:${h/2.97}%;padding:0;border:1px solid var(--pri);background:rgba(255,145,0,.13)"></button>`).join(''):''}</div>`).join('') + (imgs.length > 1 ? `<p class="help" style="text-align:center">총 ${imgs.length}장</p>` : '');
+  if(scroll && top!=null && !U.sheet && token===drawToken){scroll.scrollTop=top;box.scrollLeft=U.pv.returnLeft||0;delete U.pv.returnTop;}
 }
 function fileName(d) {
   const t = d.type === '확인서' ? '임대사용확인서' : d.type;
@@ -666,7 +685,39 @@ function statementFields(r) {
     ${field('단가(원)','U.sheet.row.price',r.price,{live:1,money:1,cls:'num'})}
     <p class="help">수량은 서류에만 표시돼요. 단가에 실제 청구할 금액을 입력해 주세요.</p>`;
 }
+// Keep imported edits local to this statement, without modifying source confirmations.
+function detachStatement(){
+  U.draft.rows=U.pv.items[0].data.rows.map(r=>({...r}));
+  U.draft.mode='direct';
+  U.draft.removed=[];
+}
+function refreshStatement() {
+  U.pv.items = buildDocs('stmt',U.draft).map(({type,data})=>({type,data}));
+}
 const A = {
+  inlineToggle(){ U.pv.editing=!U.pv.editing; render(); },
+  inlineOpen(d){
+    U.pv.returnLeft=document.getElementById("pv-pages").scrollLeft;
+    U.pv.returnTop=document.querySelector(".pv .scroll").scrollTop;
+    const f=U.draft,key=d.v;
+    if(key==='row'){
+      const r=U.pv.items[0].data.rows[Number(d.index)];
+      push({sheet:{kind:'row',editId:r.id,inline:true,column:d.column,row:{...r,qty:String(r.qty),price:fmt(r.price),customQty:r.qtyChoice==='직접입력'?r.qtyLabel:''}}});
+      return;
+    }
+    const values=key==='supplier'?{...(f.previewSupplier||S.supplier)}:{[key]:f[key]||''};
+    push({sheet:{kind:'previewField',key,values}});
+  },
+  inlineSave(){
+    const {key,values}=U.sheet;
+    if(['date','client'].includes(key)&&!String(values[key]).trim())return toast('내용을 입력해 주세요');
+    if(key==='supplier') U.draft.previewSupplier=values;
+    else {
+      if(key==='client' && U.draft.mode==='import') detachStatement();
+      U.draft[key]=String(values[key]).trim();
+    }
+    refreshStatement(); goBack();
+  },
   stmtSpec(d) { U.sheet.row.spec = d.v; render(); },
   stmtQty(d) { U.sheet.row.qtyChoice = d.v; render(); },
   back: goBack,
@@ -732,7 +783,9 @@ const A = {
       nr.qtyLabel = r.qtyChoice === '직접입력' ? String(r.customQty || '').trim() : r.qtyChoice;
       if (!nr.qtyLabel) return toast('수량을 입력해 주세요');
     }
+    if(U.sheet.inline && U.draft.mode==="import") detachStatement();
     if (U.sheet.editId) U.draft.rows = U.draft.rows.map((x) => (x.id === nr.id ? nr : x)); else U.draft.rows.push(nr);
+    if(U.sheet.inline) refreshStatement();
     goBack();
   },
   rowDel(d) {

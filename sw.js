@@ -1,5 +1,5 @@
 // 오프라인에서도 열리도록 앱 파일을 저장해 둡니다. 앱을 고치면 VERSION 숫자를 올려 주세요.
-const VERSION = 'jagup-v6';
+const VERSION = 'jagup-v7';
 const SHELL = ['./', './index.html', './styles.css?v=4', './app.js', './docs.js', './util.js', './sync.js', './firebase-config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 const scope = self.registration.scope;
 const paths = new Set(SHELL.map(p => new URL(p, scope).pathname));
