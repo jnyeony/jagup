@@ -160,7 +160,15 @@ function stmtRows(f) {
       });
     rows = rows.filter((r) => !(f.removed || []).includes(r.id));
   }
-  return rows.concat(f.rows || []).map((r) => { const amt = Math.round(r.qty * r.price); return Object.assign({}, r, { amt, tax: Math.floor(amt * 0.1) }); });
+  return rows.concat(f.rows || []).map((r) => { const amt = r.manual?.amt ?? Math.round(r.qty * r.price); return Object.assign({}, r, { amt, tax: r.manual?.tax ?? Math.floor(amt * 0.1) }); });
+}
+function stmtTotals(f, rows) {
+  const m = f.manual || {};
+  const supply = m.supply ?? rows.reduce((a,r)=>a+r.amt,0);
+  const tax = m.tax ?? rows.reduce((a,r)=>a+r.tax,0);
+  const total = m.total ?? supply + tax;
+  const balance = m.balance ?? toNum(f.prev) + total - toNum(f.paid);
+  return { supply, tax, total, balance };
 }
 const withTax = (r) => { const amt = Math.round(r.qty * r.price); return Object.assign({}, r, { amt, tax: Math.floor(amt * 0.1) }); };
 function depSplit(f) { const t = toNum(f.amount); const s = f.vat ? Math.round(t / 1.1) : t; return { total: t, supply: s, tax: t - s }; }
@@ -406,7 +414,7 @@ function vConf(f) {
 }
 function vStmt(f) {
   const rows = stmtRows(f);
-  const supply = rows.reduce((a, r) => a + r.amt, 0), tax = rows.reduce((a, r) => a + r.tax, 0), total = supply + tax;
+  const { supply, tax, total, balance } = stmtTotals(f, rows);
   const n = rows.length;
   const layout = n === 0 ? '' : n <= 20 ? 'PDF 1장 · 11pt' : n <= 30 ? 'PDF 1장 · 9pt' : `PDF ${Math.ceil(n / 30)}장 · 9pt`;
   const prev = toNum(f.prev), paid = toNum(f.paid);
@@ -424,7 +432,7 @@ function vStmt(f) {
   <div style="margin-top:0.8rem;padding-top:0.6rem;border-top:1px solid #F0F1F3">
   <div class="between"><span class="label" style="font-size:0.95rem;color:var(--ink2);font-weight:500">전잔액</span><input class="input num" style="width:9rem;margin:0" data-k="prev" data-f="U.draft.prev" data-live="1" data-money="1" inputmode="numeric" value="${esc(f.prev)}"></div>
   <div class="between" style="margin-top:0.4rem"><span class="label" style="font-size:0.95rem;color:var(--ink2);font-weight:500">입금</span><input class="input num" style="width:9rem;margin:0" data-k="paid" data-f="U.draft.paid" data-live="1" data-money="1" inputmode="numeric" placeholder="0" value="${esc(f.paid)}"></div>
-  <div class="sum-line" style="margin-top:0.5rem"><span style="font-weight:700;color:var(--ink)">잔금</span><b style="font-weight:800">${fmt(prev + total - paid)}원</b></div>
+  <div class="sum-line" style="margin-top:0.5rem"><span style="font-weight:700;color:var(--ink)">잔금</span><b style="font-weight:800">${fmt(balance)}원</b></div>
   ${field('인수자', 'U.draft.receiver', f.receiver, { opt: 1 })}</div></div>`;
 }
 function vTax(f) {
@@ -478,7 +486,7 @@ function vPreview() {
   const badges = doc ? `${doc.unpaid ? '<span class="badge b-unpaid">미입금</span>' : ''}${doc.edited ? '<span class="badge b-edit">수정함</span>' : ''}` : '';
   return `<div class="screen pv">${hdr(doc ? (doc.type === '확인서' ? '임대사용 확인서' : doc.type) : '미리보기', doc ? `${doc.client} · ${dayLabel(doc.date)}` : pv.label || '', `<span class="row" style="margin-right:0.5rem;gap:0.25rem">${badges}</span>`)}
   <div class="scroll"><div class="pad">${doc && doc.versions && doc.versions.length ? `<div class="seg" style="margin:0"><button class="${pv.ver == null ? 'on' : ''}" data-a="ver" data-v="">지금 내용</button><button class="${pv.ver != null ? 'on' : ''}" data-a="ver" data-v="${doc.versions.length - 1}">수정 전</button></div>` : ''}
-  ${pv.editing?'<div class="card">주황색 칸에 직접 입력하세요.<p class="help">좌우로 밀어 다른 칸을 볼 수 있어요. 금액은 자동 계산되며 공급자 수정은 이 서류에만 적용돼요.</p></div>':''}<div class="pv-pages" id="pv-pages" style="${pv.editing?'overflow-x:auto;flex:none;min-width:0':''}"><div class="pv-loading">서류를 그리는 중…</div></div></div></div>${actions}</div>`;
+  ${pv.editing?'<div class="card">주황색 칸에 직접 입력하세요.<p class="help">좌우로 밀어 다른 칸을 볼 수 있어요. 직접 고친 계산 금액은 고정돼요. 칸을 비우면 다시 자동 계산돼요. 공급자 수정은 이 서류에만 적용돼요.</p></div>':''}<div class="pv-pages" id="pv-pages" style="${pv.editing?'overflow-x:auto;flex:none;min-width:0':''}"><div class="pv-loading">서류를 그리는 중…</div></div></div></div>${actions}</div>`;
 }
 
 /* ---- 서류 내역 ---- */
@@ -570,9 +578,9 @@ function buildDocs(kind, f) {
   }
   if (kind === 'stmt') {
     const rows = stmtRows(f);
-    const supply = rows.reduce((a, r) => a + r.amt, 0), tax = rows.reduce((a, r) => a + r.tax, 0);
-    return [{ type: '거래명세표', date: f.date, client: f.client, amount: supply + tax, supply, form: Object.assign({}, f, { rowsSnap: rows }),
-      data: { previewSupplier: f.previewSupplier || null, date: f.date, client: f.client, rows, supply, tax, total: supply + tax, prev: toNum(f.prev), paid: toNum(f.paid), receiver: f.receiver, book: f.book, no: f.no } }];
+    const { supply, tax, total, balance } = stmtTotals(f, rows);
+    return [{ type: '거래명세표', date: f.date, client: f.client, amount: total, supply, form: Object.assign({}, f, { rowsSnap: rows }),
+      data: { previewSupplier: f.previewSupplier || null, date: f.date, client: f.client, rows, supply, tax, total, balance, prev: toNum(f.prev), paid: toNum(f.paid), receiver: f.receiver, book: f.book ?? "1", no: f.no ?? String(S.seq.stmt+1) } }];
   }
   if (kind === 'tax') {
     const rows = f.rows.map(withTax);
@@ -629,6 +637,7 @@ function mountEditor(box,ctx){
   const pv=U.pv, f=U.draft;
   const pages=()=>drawDoc('거래명세표',pv.items[0].data,ctx);
   box.replaceChildren();
+  const syncAmounts=[];
   let timer;
   function repaint(){
     if(!box.isConnected || U.pv!==pv) return;
@@ -646,23 +655,29 @@ function mountEditor(box,ctx){
       const fieldName=key==='business'?'item':col||key;
       const data=pv.items[0].data;
       const src=supplier?(f.previewSupplier||S.supplier):col?data.rows[index]:data;
-      const money=['price','prev','paid'].includes(fieldName);
+      const calculated=['amt','tax','supply','total','balance'].includes(fieldName);
+      const money=calculated || ['price','prev','paid'].includes(fieldName);
       const input=document.createElement('input');
       input.setAttribute('aria-label',label);
       input.dataset.cell=label;
       input.type=key==='date'?'date':'text';
       input.required=['client','date','item','qtyLabel','price'].includes(fieldName) && !supplier;
-      if(money){input.inputMode='numeric';input.pattern='[0-9,]*';}
+      if(money){input.inputMode='numeric';input.pattern=key==='balance'?'-?[0-9,]*':'[0-9,]*';}
       input.value=money?fmt(src[fieldName]||0):src[fieldName]??(col==='qtyLabel'?src.qty:'');
       input.style.cssText=`position:absolute;box-sizing:border-box;left:${x/2.1}%;top:${y/2.97}%;width:${w/2.1}%;height:${h/2.97}%;background:#fff9f2;color:var(--ink);border:1px solid var(--pri);border-radius:0;padding:0 3px;font-size:16px;text-align:${money?'right':'center'};outline-color:var(--pri)`;
       input.addEventListener('input',()=>{
-        const raw=input.value.trim(), value=money?toNum(raw):raw;
-        input.setCustomValidity(input.required && !value?'값을 입력해 주세요':'');
+        const raw=input.value.trim(), value=money?(raw.startsWith("-")?-1:1)*toNum(raw):raw;
+        input.setCustomValidity(input.required && !raw?'값을 입력해 주세요':'');
         if(supplier){
           f.previewSupplier={...(f.previewSupplier||S.supplier),[fieldName]:value};
         }else{
           if(f.mode==='import' && (col || key==='client')) detachStatement();
-          if(col){
+          if(calculated){
+            const target=col?f.rows[index]:f;
+            target.manual ??= {};
+            if(raw==='') delete target.manual[fieldName];
+            else target.manual[fieldName]=value;
+          }else if(col){
             const row=f.rows[index];
             row[col]=value;
             if(col==='qtyLabel' && row.qtyChoice) row.qtyChoice='직접입력';
@@ -672,10 +687,19 @@ function mountEditor(box,ctx){
           if(other!==input && other.dataset.cell===label) other.value=input.value;
         }
         refreshStatement();
+        syncAmounts.forEach(sync=>sync());
         clearTimeout(timer);
         timer=setTimeout(repaint,180);
       });
-      input.addEventListener('blur',()=>{if(money && input.validity.valid) input.value=fmt(toNum(input.value));});
+      if(money){
+        const sync=()=>{
+          const current=pv.items[0].data;
+          if(document.activeElement!==input && input.validity.valid)
+            input.value=fmt((col?current.rows[index]:current)[fieldName]);
+        };
+        syncAmounts.push(sync);
+        input.addEventListener('blur',sync);
+      }
       paper.append(input);
     }
   }
@@ -812,7 +836,7 @@ const A = {
       nr.qtyLabel = r.qtyChoice === '직접입력' ? String(r.customQty || '').trim() : r.qtyChoice;
       if (!nr.qtyLabel) return toast('수량을 입력해 주세요');
     }
-    if (U.sheet.editId) U.draft.rows = U.draft.rows.map((x) => (x.id === nr.id ? nr : x)); else U.draft.rows.push(nr);
+    if (U.sheet.editId) U.draft.rows = U.draft.rows.map((x) => (x.id === nr.id ? {...x,...nr} : x)); else U.draft.rows.push(nr);
     goBack();
   },
   rowDel(d) {
@@ -852,7 +876,7 @@ const A = {
     const k = U.kind, f = U.draft;
     // 번호 매기기
     if (!U.editId) {
-      if (k === 'stmt') { S.seq.stmt++; f.book = '1'; f.no = String(S.seq.stmt); }
+      if (k === 'stmt') { S.seq.stmt++; f.book ??= '1'; f.no ??= String(S.seq.stmt); }
       if (k === 'tax') { S.seq.tax++; f.book = '1'; f.no = String(S.seq.tax); f.serial = String(S.seq.tax).padStart(4, '0'); }
       if (k === 'dep') { S.seq.dep++; f.no = String(S.seq.dep).padStart(3, '0'); }
     }

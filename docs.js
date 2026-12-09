@@ -198,27 +198,28 @@ export function drawStatement(d, ctx) {
     }
     // Preview controls use the same millimetre coordinates as the printed form.
     p.targets = [
+      ['book','권',27,15,18,15],['no','호',57,15,18,15],['total','합계금액',37,76,158,13],
       ['date','작성일',15,30,70,12],['client','거래처',15,42,56,20],
       ['reg','등록번호',112,30,83,11.5],['name','상호',112,41.5,35.5,11.5],
       ['owner','성명',159.5,41.5,27.5,11.5],['addr','주소',112,53,83,11.5],
       ['biz','업태',112,64.5,35.5,11.5],['business','종목',159.5,64.5,35.5,11.5],
-      ...rows.flatMap((r,i)=>cols.slice(0,5).map(([label,width],k)=>[
+      ...rows.flatMap((r,i)=>cols.map(([label,width],k)=>[
         'row',(pi*per+i+1)+'행 '+label,
         L+cols.slice(0,k).reduce((sum,c)=>sum+c[1],0),y+headH+i*rowH,
-        width,rowH,pi*per+i,['md','item','spec','qtyLabel','price'][k]
+        width,rowH,pi*per+i,['md','item','spec','qtyLabel','price','amt','tax'][k]
       ]))
     ];
     y = footTop;
     if (isLast) {
-      p.targets.push(['prev','전잔액',39,260,66,11],['paid','입금',39,271,36,11],['receiver','인수자',159,271,28,11]);
+      p.targets.push(['supply','공급가액 합계',133,249,34,11],['tax','세액 합계',167,249,28,11],
+        ['total','합계',129,260,66,11],['balance','잔금',99,271,36,11],['prev','전잔액',39,260,66,11],['paid','입금',39,271,36,11],['receiver','인수자',159,271,28,11]);
       // Continue the five blank columns. Only the two money columns contain totals.
       p.rect(L,y,W,11,0.4);
       let x=L;
       cols.forEach(([,width],k)=>{
         if(k) p.line(x,y,x,y+11,0.2);
         if(k>=5){
-          p.cell(k===5?'총 공급가액':'세액 합계',x,y,width,5,{pt:8.5,align:'center'});
-          p.cell(fmt(k===5?d.supply:d.tax),x,y+5,width,6,{pt:10,bold:true,align:'right'});
+          p.cell('총 '+fmt(k===5?d.supply:d.tax)+'원',x,y,width,11,{pt:10,bold:true,align:'right'});
         }
         x+=width;
       });
@@ -250,7 +251,7 @@ export function drawStatement(d, ctx) {
     p.text('(인)', L + W - 4, y + 16.7, { pt: 8, align: 'center' });
     if (isLast) {
       p.cell(d.paid ? fmt(d.paid) : '', L + k1, y + 11, w3, 11, { pt: 11, align: 'right' });
-      p.cell(fmt(d.prev + d.total - (d.paid || 0)), L + k1 * 2 + w3, y + 11, w3, 11, { pt: 11, bold: true, align: 'right' });
+      p.cell(fmt(d.balance ?? (d.prev + d.total - (d.paid || 0))), L + k1 * 2 + w3, y + 11, w3, 11, { pt: 11, bold: true, align: 'right' });
       p.cell(d.receiver || '', L + k1 * 3 + w3 * 2, y + 11, w3 - 8, 11, { pt: 10.5, align: 'center' });
     }
     if (chunks.length > 1) p.text(`${pi + 1} / ${chunks.length}`, 105, 290, { pt: 8, align: 'center', color: '#777' });
